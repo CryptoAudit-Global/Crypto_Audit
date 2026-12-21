@@ -14,8 +14,19 @@ GitHub sign-in → fetch (read-only) → parse → CR1–CR5 analysis → contex
               → candidate integrity → validation (V0–V3) → comparison + explanation → results
 ```
 
-The design principle is **generate ≠ validate ≠ accept**. A repair is never accepted just because a
-language model produced it, or because a scanner no longer complains about it.
+**Version 0.1.0** · [Website setup](#quick-start-website) · [Run the benchmark](#command-line-and-research-benchmark) · [Benchmark results](#benchmark-results)
+
+## Current capabilities
+
+| Workflow | What you can do |
+|---|---|
+| Website | Sign in with GitHub, select a repository and branch, follow scan progress, compare repairs and download Markdown reports from scan history. |
+| CLI | Analyze a local Python file, generate candidate repairs and inspect the differences and validation evidence. |
+| Research benchmark | Compare four repair strategies on five cases using Docker, independent checks and legacy data. Save results in SQLite and export Markdown or JSON. |
+
+**Website scans never execute repository code.** The strongest website verdict is **Unverified**.
+The benchmark can award **Verified** because it has executable checks for each case. A clean
+scanner result alone cannot verify a repair.
 
 ---
 
@@ -27,6 +38,7 @@ language model produced it, or because a scanner no longer complains about it.
 - [Language models for S3/S4](#language-models-for-s3s4)
 - [Configuration](#configuration)
 - [Command-line and research benchmark](#command-line-and-research-benchmark)
+- [Benchmark results](#benchmark-results)
 - [Repository structure](#repository-structure)
 - [Frontend](#frontend)
 - [Testing](#testing)
@@ -63,7 +75,12 @@ records its rule, severity, confidence, location, matched API, evidence and reme
 | **S3** | LLM | Single-shot repair with input compatibility requirements, temperature 0 and strict parsing (`s3_v3`) |
 | **S4** | Migration-aware LLM | Preserve legacy reads when required and keep fresh output formats unchanged (`s4_v4`) |
 
-S1 and S2 always run. S3 and S4 run when a language model is available (see
+S1 uses S2's templates for matching Bandit findings. Without actionable scanner guidance, S1
+can return no candidate. S2 skips unsupported or ambiguous writer and reader pairs.
+Both LLM prompts require compatibility. S4 adds instructions for distinguishing legacy and new
+records while preserving the format of newly generated values such as session tokens.
+
+Website scans always run S1 and S2. S3 and S4 run when a language model is available (see
 [Language models](#language-models-for-s3s4)). A strategy that cannot produce code reports
 `NO_REPAIR`, `NOT_APPLICABLE` or `PARSE_ERROR`. Those results become **No candidate** and are never
 counted as success.
@@ -72,7 +89,7 @@ counted as success.
 
 | Gate | What runs | Decides the verdict? |
 |---|---|---|
-| **V0** | Re-scan of the candidate with CryptoAudit, Bandit and Semgrep | No, evidence only |
+| **V0** | Re-scan with CryptoAudit and available, enabled scanners (Bandit and Semgrep) | No, evidence only |
 | **V1** | Syntax, public-interface preservation, functional checks | Yes |
 | **V2** | Executable security-property checks (salting and KDF cost, authenticated encryption, unique IVs, CSPRNG) | Yes |
 | **V3** | Compatibility with data written by the original code | Where applicable |
@@ -104,7 +121,7 @@ Docker sandbox with no network, a read-only filesystem, resource limits and no c
 - Python **3.11+** (the CI tests 3.11 and 3.12)
 - Node.js **20.19+ or 22.12+** (required by Vite 8)
 - A GitHub account to register an OAuth App
-- Optional: [Ollama](https://ollama.com) or an [OpenRouter](https://openrouter.ai) key for S3/S4
+- Optional model access through [Groq](https://console.groq.com/keys), [Ollama](https://ollama.com) or [OpenRouter](https://openrouter.ai) for S3/S4
 - Optional: Docker, for the validation sandbox and the compose setup
 
 ### 1. Register a GitHub OAuth App (one time)
@@ -120,9 +137,11 @@ Copy the **Client ID** and generate a **client secret**.
 
 ### 2. Configure the backend
 
+From the repository root, create the settings file if it does not already exist.
+Keep any existing credentials when updating a checkout.
+
 ```sh
-cd backend
-cp .env.example .env
+python -c "from pathlib import Path; p = Path('backend/.env'); p.exists() or p.write_bytes(Path('backend/.env.example').read_bytes())"
 python -c "import secrets; print(secrets.token_urlsafe(48))"   # use as CRYPTOAUDIT_SESSION_SECRET
 ```
 
@@ -131,20 +150,25 @@ Fill in `CRYPTOAUDIT_GITHUB_CLIENT_ID`, `CRYPTOAUDIT_GITHUB_CLIENT_SECRET` and
 
 ### 3. Run
 
+Open two terminals at the repository root.
+
 ```sh
 # Terminal 1: API on http://127.0.0.1:8000 (run from backend/ so .env is found)
 cd backend
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate      # In PowerShell use .\.venv\Scripts\Activate.ps1 instead
 pip install -e ".[web,scanners]"
 cryptoaudit serve
 
 # Terminal 2: website on http://localhost:5173 (proxies /api to the backend)
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 Open <http://localhost:5173>, sign in with GitHub, choose a repository and start a scan.
+Check [API health](http://localhost:5173/api/health) for GitHub configuration and the selected
+model. Model availability alone does not guarantee that a generation request will succeed.
 
 If the API runs on another port, point the dev proxy at it, for example
 `CRYPTOAUDIT_API_URL=http://localhost:8001 npm run dev`.
@@ -179,7 +203,7 @@ run S1 and S2 and the results page lists S3/S4 as skipped.
 | `ollama` | Local model only. Code never leaves the machine. |
 | `openrouter` | Hosted model through OpenRouter. |
 | `groq` | Groq only. Set `CRYPTOAUDIT_GROQ_API_KEY` in the backend environment. The default model is `openai/gpt-oss-120b`. |
-| `auto` (default) | Ollama when its model is available, otherwise OpenRouter if a key is set. |
+| `auto` (sample configuration) | Try Ollama first, then OpenRouter if configured. Select `groq` explicitly to use Groq. |
 
 ```sh
 # Local
@@ -190,10 +214,22 @@ CRYPTOAUDIT_OPENROUTER_API_KEY=sk-or-...
 CRYPTOAUDIT_OPENROUTER_MODEL=qwen/qwen-2.5-coder-32b-instruct
 ```
 
-For a Groq benchmark, set `CRYPTOAUDIT_LLM_PROVIDER=groq` and run
-`cryptoaudit bench run -s S3,S4 --sandbox docker` from the backend directory.
+### Groq configuration
+
+For the same provider and token limits as the [benchmark results](#benchmark-results), set
+these values in `backend/.env`. Replace the placeholder locally and restart the API.
+
+```dotenv
+CRYPTOAUDIT_LLM_PROVIDER=groq
+CRYPTOAUDIT_GROQ_API_KEY=replace_with_your_key
+CRYPTOAUDIT_GROQ_MODEL=openai/gpt-oss-120b
+CRYPTOAUDIT_GROQ_CONTEXT=8192
+CRYPTOAUDIT_LLM_MAX_TOKENS=4096
+CRYPTOAUDIT_ENABLE_BANDIT=true
+CRYPTOAUDIT_ENABLE_SEMGREP=false
+```
+
 The Groq client retries rate-limited generations up to twice. Check your account limits before running.
-Use `CRYPTOAUDIT_GROQ_MODEL` and `CRYPTOAUDIT_GROQ_CONTEXT` to change the model and token budget.
 
 > **Privacy:** Groq receives the repair prompts and source files when you select it.
 > With OpenRouter, the files being repaired, including private repository code, are
@@ -208,15 +244,16 @@ The prompt plus the complete repaired file must fit in the context window
 
 ## Configuration
 
-All settings are `CRYPTOAUDIT_*` environment variables, read from the environment or from
-`backend/.env`. [`backend/.env.example`](backend/.env.example) documents every one. The most
-important:
+Run backend commands from `backend/` so the application finds `.env`. Environment variables
+override the file. The table shows the [sample configuration](backend/.env.example).
+Without overrides, the [backend defaults](backend/src/cryptoaudit/config/settings.py) select
+`ollama` and enable Semgrep.
 
-| Setting | Default | Purpose |
+| Setting | Sample value | Purpose |
 |---|---|---|
 | `CRYPTOAUDIT_PUBLIC_URL` | `http://localhost:5173` | Browser-facing origin; the OAuth callback is `<public_url>/api/auth/github/callback` |
 | `CRYPTOAUDIT_COOKIE_SECURE` | `false` | Set to `true` behind HTTPS |
-| `CRYPTOAUDIT_ENABLE_BANDIT` / `_SEMGREP` | `true` / `false` | Baseline scanners for S1 hints and V0 |
+| `CRYPTOAUDIT_ENABLE_BANDIT` / `CRYPTOAUDIT_ENABLE_SEMGREP` | `true` / `false` | Baseline scanners for S1 hints and V0 |
 | `CRYPTOAUDIT_MAX_REPO_MB` | `500` | Compressed archive of the scanned commit (no git history) |
 | `CRYPTOAUDIT_MAX_UNPACKED_MB` | `4096` | Everything in the archive, including non-Python files |
 | `CRYPTOAUDIT_MAX_PYTHON_FILES` | `5000` | Files beyond the limit are listed as skipped |
@@ -234,7 +271,8 @@ Analysis is fast; most of the time is spent on files that have findings.
 
 ## Command-line and research benchmark
 
-From `backend/`:
+Run these commands from `backend/` with the virtual environment active. The CLI defaults to
+S1 and S2. To compare all four strategies, configure a model first and start Docker.
 
 ```sh
 pip install -e ".[dev,web,scanners]"
@@ -244,8 +282,9 @@ docker build -t cryptoaudit-sandbox:latest ../docker/sandbox  # validation sandb
 cryptoaudit analyze path/to/file.py                           # analyzer only
 cryptoaudit repair path/to/file.py -s S1,S2,S3,S4 --show-code # repair + validate one file
 cryptoaudit bench list                                        # benchmark cases
-cryptoaudit bench run -s S1,S2,S3,S4                          # run experiments
+cryptoaudit bench run -s S1,S2,S3,S4 --sandbox docker         # 20 attempts across five cases
 cryptoaudit bench report --markdown benchmark/results/report.md
+cryptoaudit bench report --json
 cryptoaudit serve --port 8000                                 # website API
 ```
 
@@ -263,6 +302,31 @@ An import-boundary test makes sure no generation-side package can import the hid
 run is stored in an append-only SQLite database with its configuration hash, version, git commit,
 strategy parameters (model, seed, prompt id and hash), raw LLM output, candidate code, diff and
 validation reports.
+
+## Benchmark results
+
+Run `R-20261221T135422Z-c9b541b1` verified **17 of 20 attempts** across the five development
+cases. Docker ran the validation checks. S1 used Bandit 1.9.4, Semgrep was disabled, and
+S3 and S4 used Groq's `openai/gpt-oss-120b` at temperature 0.
+
+| Strategy | Candidates | Verified | Failed validation | No candidate |
+|---|---:|---:|---:|---:|
+| S1 · Scanner-guided | 3 | 3 | 0 | 2 |
+| S2 · Templates | 5 | 5 | 0 | 0 |
+| S3 · `s3_v3` | 5 | 5 | 0 | 0 |
+| S4 · `s4_v4` | 5 | 4 | 1 | 0 |
+
+Bandit provided no actionable guidance for S1 on CR3 and CR4. On CR3, S4 renamed a public
+parameter from `ciphertext` to `data`, breaking callers that use the original keyword.
+The interface check caught the change even though round-trip and legacy-data checks passed.
+
+Each strategy ran once per case. These cases informed development, so the results describe
+regression coverage. They cannot establish how often repairs will work on unfamiliar repositories.
+Hosted model outputs can vary between runs.
+
+The CLI stores runs in `backend/data/experiments/experiments.sqlite` by default. Use the same
+`--db` path for `bench run` and `bench report` when selecting another database. The report
+uses the latest run unless you specify `--run-id`. Local experiment databases are excluded from Git.
 
 ---
 
@@ -287,7 +351,7 @@ Crypto_Audit/
 │   │   ├── analysis/, rules/ deterministic CR1–CR5 analyzer
 │   │   ├── models/          shared Pydantic models (one finding schema)
 │   │   ├── context/         bounded repair context
-│   │   ├── llm/             Ollama, OpenRouter, routing, context budget, prompts
+│   │   ├── llm/             Groq, Ollama, OpenRouter, routing, context budget, prompts
 │   │   ├── repair/          S1–S4
 │   │   ├── validation/      integrity, V0–V3, sandbox, scanners, hidden oracle loader
 │   │   ├── pipeline/        orchestration, benchmark runner, repository scan
@@ -340,8 +404,10 @@ A [static preview](https://imluffy000.github.io/Crypto_Audit/) is published from
 
 ```sh
 cd backend
+python -m pip install -e ".[dev,scanners]"
 python -m pytest            # unit, integration and end-to-end tests
 cd ../frontend
+npm ci
 npm run lint && npm run build
 ```
 
@@ -357,13 +423,14 @@ CI runs the backend tests on Python 3.11 and 3.12. Tests run with isolated setti
   and revoked at GitHub on sign-out. Session IDs are stored hashed.
 - **Repository code is never executed.** Archives are size-limited and read in memory: only `.py`
   files, no symlinks, no path traversal. One active scan per user.
-- **Sandboxed validation.** Benchmark candidates run only in the Docker sandbox. The local sandbox is
+- **Sandboxed validation.** Benchmark candidates run in Docker by default. The local sandbox is
   for trusted code and needs an explicit opt-in.
 - **The LLM is not the detector or the judge.** Detection is deterministic, and acceptance is decided
   by validation gates. AI summaries are labelled as such and never change a verdict.
 - **Local by default.** The API binds to `127.0.0.1`. Put it behind a reverse proxy with HTTPS (and set
   `CRYPTOAUDIT_COOKIE_SECURE=true`) before exposing it.
-- Never commit `backend/.env`. If you use OpenRouter, the code being repaired leaves your machine.
+- Keep `backend/.env` private. Groq and OpenRouter send source code to hosted services.
+  Use `CRYPTOAUDIT_LLM_PROVIDER=ollama` to keep model inference local.
 
 ---
 
