@@ -45,6 +45,7 @@ def _provider_message(detail: str) -> str:
 
 class OpenRouterClient:
     name = "openrouter"
+    label = "OpenRouter"
 
     def __init__(self, api_key: str, base_url: str = DEFAULT_OPENROUTER_URL, timeout: float = 300.0, app_url: str = "") -> None:
         self._api_key = api_key
@@ -81,9 +82,9 @@ class OpenRouterClient:
             text = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             message = (data.get("error") or {}).get("message") if isinstance(data, dict) else None
-            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"OpenRouter returned no completion{': ' + message if message else ''}") from None
+            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"{self.label} returned no completion{': ' + message if message else ''}") from None
         if not isinstance(text, str):
-            raise CryptoAuditError(ErrorCode.LLM_ERROR, "OpenRouter completion has no text content")
+            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"{self.label} completion has no text content")
         return LLMResponse(
             text=text,
             model=data.get("model", request.model),
@@ -112,16 +113,16 @@ class OpenRouterClient:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except (socket.timeout, TimeoutError) as exc:
-            raise CryptoAuditError(ErrorCode.TIMEOUT, f"OpenRouter request timed out after {timeout or self.timeout}s") from exc
+            raise CryptoAuditError(ErrorCode.TIMEOUT, f"{self.label} request timed out after {timeout or self.timeout}s") from exc
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:2000]
-            logger.warning("OpenRouter HTTP %s: %s", exc.code, detail)
-            reasons = {401: "invalid API key", 402: "insufficient OpenRouter credits", 429: "rate limited"}
+            logger.warning("%s HTTP %s", self.label, exc.code)
+            reasons = {401: "invalid API key", 402: f"insufficient {self.label} credits", 429: "rate limited"}
             reason = reasons.get(exc.code) or _provider_message(detail) or "request rejected"
-            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"OpenRouter error (HTTP {exc.code}): {reason}") from exc
+            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"{self.label} error (HTTP {exc.code}): {reason}") from exc
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, (socket.timeout, TimeoutError)):
-                raise CryptoAuditError(ErrorCode.TIMEOUT, "OpenRouter request timed out") from exc
-            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"Cannot reach OpenRouter: {exc.reason}") from exc
+                raise CryptoAuditError(ErrorCode.TIMEOUT, f"{self.label} request timed out") from exc
+            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"Cannot reach {self.label}: {exc.reason}") from exc
         except ValueError as exc:
-            raise CryptoAuditError(ErrorCode.LLM_ERROR, "OpenRouter returned invalid JSON") from exc
+            raise CryptoAuditError(ErrorCode.LLM_ERROR, f"{self.label} returned invalid JSON") from exc

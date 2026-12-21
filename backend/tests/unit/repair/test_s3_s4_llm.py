@@ -70,7 +70,7 @@ def test_parser_enforces_size_limit():
 
 
 def test_prompt_contains_module_findings_interface_and_constraints(request_obj):
-    prompt = render_prompt(request_obj, "s3_v1")
+    prompt = render_prompt(request_obj, "s3_v3")
     assert "tokens.py" in prompt.user
     assert "[CR5" in prompt.user
     assert "secrets, string" in prompt.user
@@ -81,14 +81,18 @@ def test_prompt_contains_module_findings_interface_and_constraints(request_obj):
 
 
 def test_s4_prompt_adds_only_migration_section(request_obj):
-    s3 = render_prompt(request_obj, "s3_v1")
-    s4 = render_prompt(request_obj, "s4_v1")
+    s3 = render_prompt(request_obj, "s3_v3")
+    s4 = render_prompt(request_obj, "s4_v4")
     assert "Migration requirements" in s4.user and "Migration requirements" not in s3.user
+    assert "previously supported key length" in s3.user
+    assert "previously supported key length" in s4.user
+    assert s4.user.split("## Migration requirements")[0] == s3.user.split("## Behavior to preserve")[0]
+    assert s4.user.split("## Behavior to preserve")[1] == s3.user.split("## Behavior to preserve")[1]
     assert s3.prompt_hash != s4.prompt_hash
 
 
 def test_prompt_rendering_is_deterministic(request_obj):
-    assert render_prompt(request_obj, "s3_v1") == render_prompt(request_obj, "s3_v1")
+    assert render_prompt(request_obj, "s3_v3") == render_prompt(request_obj, "s3_v3")
 
 
 # --- strategies -------------------------------------------------------------------------------
@@ -98,6 +102,7 @@ def test_s3_produces_candidate_with_reproducibility_metadata(request_obj):
     llm = FakeLLM()
     result = LLMRepairStrategy(llm, model="m:1", seed=7).repair(request_obj)
     assert result.status is RepairStatus.PRODUCED and result.strategy_id is StrategyId.S3
+    assert result.generation.prompt_version == "s3_v3"
     assert result.generation.model == "m:1" and result.generation.seed == 7
     assert result.generation.raw_output == GOOD_OUTPUT
     assert result.generation.model_digest == "sha256:abc"
@@ -108,7 +113,12 @@ def test_s4_uses_migration_prompt(request_obj):
     llm = FakeLLM()
     result = MigrationAwareRepairStrategy(llm).repair(request_obj)
     assert result.strategy_id is StrategyId.S4
-    assert "Migration requirements" in llm.requests[0].prompt
+    prompt = render_prompt(request_obj, "s4_v4")
+    assert result.generation.prompt_version == "s4_v4"
+    assert result.generation.prompt_hash != render_prompt(request_obj, "s4_v2").prompt_hash
+    assert llm.requests[0].prompt == prompt.user
+    assert "preserve legacy reads and verification" in prompt.user
+    assert "Do not add prefixes" in prompt.user
 
 
 def test_malformed_output_is_parse_error_with_raw_output_kept(request_obj):

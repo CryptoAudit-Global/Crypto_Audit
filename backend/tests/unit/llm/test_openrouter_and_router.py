@@ -37,6 +37,34 @@ def fake_openrouter(monkeypatch, models=("qwen/qwen-2.5-coder-32b-instruct",), s
     return calls
 
 
+def test_groq_route_and_completion(monkeypatch):
+    model = "openai/gpt-oss-120b"
+    calls = fake_openrouter(monkeypatch, models=(model,))
+    client = build_llm(Settings(llm_provider="groq", groq_api_key="test", openrouter_api_key="unused"))
+    assert [b.name for b in client.backends] == ["groq"]
+    result = client.generate(LLMRequest(model="ignored", system="sys", prompt="usr", max_tokens=400))
+    assert result.provider == "groq" and result.text == "hello"
+    assert calls[-1].full_url == "https://api.groq.com/openai/v1/chat/completions"
+    data = json.loads(calls[-1].data)
+    assert data["model"] == model and data["max_completion_tokens"] == 400
+    assert "max_tokens" not in data and "num_ctx" not in data
+
+
+def test_groq_missing_key_does_not_fall_back():
+    assert not build_llm(Settings(llm_provider="groq", openrouter_api_key="unused")).backends
+
+
+@pytest.mark.parametrize("status,expected", [(429, [61, 61]), (401, [])])
+def test_groq_retries_only_rate_limits(monkeypatch, status, expected):
+    delays = []
+    monkeypatch.setattr("cryptoaudit.llm.groq_client.time.sleep", delays.append)
+    fake_openrouter(monkeypatch, models=("openai/gpt-oss-120b",), status=status)
+    client = build_llm(Settings(llm_provider="groq", groq_api_key="test"))
+    with pytest.raises(CryptoAuditError, match="Groq"):
+        client.generate(LLMRequest(model="m", system="s", prompt="p"))
+    assert delays == expected
+
+
 def test_openrouter_sends_chat_completion(monkeypatch):
     calls = fake_openrouter(monkeypatch)
     response = OpenRouterClient("sk-or-test").generate(

@@ -28,7 +28,7 @@ backend/                        Python package and everything it needs; run comm
 │   ├── artifacts/<rule>/<id>/  HIDDEN: legacy data persisted by the original code
 │   └── results/                local run output (git-ignored)
 ├── configs/rules.yaml          CR1–CR5 rule configuration
-├── prompts/                    versioned LLM prompts: repair/ (s3_v1, s4_v1), explanation/ (explain_v1)
+├── prompts/                    versioned LLM prompts: repair/ (s3_v3, s4_v4 and prior versions), explanation/ (explain_v1)
 ├── src/cryptoaudit/
 │   ├── cli/          main.py: analyze, repair, bench list|run|report, serve
 │   ├── api/          app, services, jobs, dependencies, schemas, routes/ (auth, repos, scan, findings, reports)
@@ -82,10 +82,10 @@ Runtime output (`backend/data/`, e.g. the web store and experiment databases) is
 
 | Id | Module | Behaviour |
 |---|---|---|
-| S1 | `repair/s1_hint.py` | Applies only a scanner's own machine-applicable fix (Bandit B324 `usedforsecurity=False`, Semgrep autofix) aligned with a CryptoAudit finding. Otherwise `NOT_APPLICABLE`. |
-| S2 | `repair/s2_template.py` | Deterministic per-category AST transformations (CR1/CR3/CR4/CR5). No template ⇒ `NO_REPAIR` (e.g. CR2). |
-| S3 | `repair/s3_llm.py` | Single-shot, temperature 0, fixed seed, versioned prompt, strict one-block parser (`PARSE_ERROR` otherwise). |
-| S4 | `repair/s4_migration.py` | S3 plus a generic migration section (keep legacy reads, self-describing new format). |
+| S1 | `repair/s1_hint.py` | Apply shared templates to matching Bandit B324, B305 or B311 findings, or use a Semgrep fix on the affected call. Without actionable guidance return `NOT_APPLICABLE`. |
+| S2 | `repair/s2_template.py` | Use `repair/paired.py` for matched password and ciphertext routines and local edits for token generation. Skip unsupported pairs. |
+| S3 | `repair/s3_llm.py` | Single-shot, temperature 0, versioned prompt, strict one-block parser (`PARSE_ERROR` otherwise). |
+| S4 | `repair/s4_migration.py` | S4 v4 adds explicit migration and record discrimination requirements to S3 v3. Both prompts already require compatibility. Earlier versions remain available for comparison. |
 
 Statuses: `PRODUCED`, `NO_REPAIR`, `NOT_APPLICABLE`, `PARSE_ERROR`. Only `PRODUCED` carries code;
 the others become `NO_CANDIDATE` and are never counted as success.

@@ -5,7 +5,7 @@ from cryptoaudit.repair.s3_llm import LLMRepairStrategy
 
 
 class MigrationAwareRepairStrategy(LLMRepairStrategy):
-    """Identical generation mechanism to S3 plus generic migration-awareness instructions."""
+    """Use S3 generation with conditional migration instructions."""
 
     strategy_id = StrategyId.S4
-    prompt_id = "s4_v1"
+    prompt_id = "s4_v4"

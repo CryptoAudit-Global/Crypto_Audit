@@ -8,19 +8,15 @@ from cryptoaudit.models.repair import RepairRequest, RepairResult, RepairStatus,
 from cryptoaudit.models.scan import Scanner, ScannerIssue, ScanReport
 from cryptoaudit.repair.base import RepairStrategy
 from cryptoaudit.repair.edits import SourceIndex, TextEdit, apply_edits, edits_overlap, find_call
+from cryptoaudit.repair.s2_template import TemplateRepairStrategy
 from cryptoaudit.utils.errors import ErrorCode
 
-# Bandit test IDs whose own message prescribes a concrete code change.
-BANDIT_WEAK_HASH = "B324"  # "Consider usedforsecurity=False"
+# Only dispatch deterministic edits on a scanner-confirmed finding.
+BANDIT_RULES = {"B324": "CR1", "B305": "CR2", "B311": "CR5"}
 
 
 class ToolGuidedRepairStrategy(RepairStrategy):
-    """
-    Applies the remediation the scanner itself suggests, aligned to a CryptoAudit finding.
-
-    S1 never adds findings of its own: a hint is used only when it sits on a finding's
-    line. Findings without machine-applicable guidance are recorded as NOT_APPLICABLE.
-    """
+    """Restrict repairs to aligned external diagnostics or machine-applicable fixes."""
 
     strategy_id = StrategyId.S1
 
@@ -43,6 +39,21 @@ class ToolGuidedRepairStrategy(RepairStrategy):
             (issue for report in available for issue in report.issues),
             key=lambda i: (i.tool, i.rule_id, i.line, i.start_offset or 0),
         )
+        confirmed = [
+            f for f in request.findings if any(
+                h.tool == "bandit" and BANDIT_RULES.get(h.rule_id) == f.rule_id
+                and h.line <= f.line <= (h.end_line or h.line) for h in hints
+            )
+        ]
+        if confirmed:
+            result = TemplateRepairStrategy().repair(request.model_copy(update={"findings": confirmed}))
+            if result.status == RepairStatus.PRODUCED:
+                missing = [finding_id(f) for f in request.findings if f not in confirmed]
+                return result.model_copy(update={
+                    "strategy_id": self.strategy_id,
+                    "unrepaired_finding_ids": result.unrepaired_finding_ids + missing,
+                    "notes": tool_notes + ["Applied templates to Bandit-confirmed findings"] + result.notes,
+                })
         edits: List[TextEdit] = []
         repaired: List[str] = []
         unrepaired: List[str] = []
@@ -87,32 +98,14 @@ class ToolGuidedRepairStrategy(RepairStrategy):
 def _edit_from_hint(
     hint: ScannerIssue, finding: Finding, tree: ast.AST, index: SourceIndex, source: str
 ) -> Optional[TextEdit]:
-    if hint.tool == "semgrep" and hint.fix is not None and hint.start_offset is not None and hint.end_offset is not None:
+    if (hint.tool == "semgrep" and hint.fix and hint.start_offset is not None and hint.end_offset is not None
+            and "usedforsecurity" not in hint.fix):
         encoded = source.encode("utf-8")
+        if not 0 <= hint.start_offset < hint.end_offset <= len(encoded):
+            return None
         start = len(encoded[: hint.start_offset].decode("utf-8", errors="ignore"))
         end = len(encoded[: hint.end_offset].decode("utf-8", errors="ignore"))
-        return TextEdit(start, end, hint.fix)
-    if hint.tool == "bandit" and hint.rule_id == BANDIT_WEAK_HASH:
-        return _usedforsecurity_edit(finding, tree, index, source)
+        call = find_call(tree, finding.line, finding.column)
+        if call is not None and index.span(call)[0] <= start < end <= index.span(call)[1]:
+            return TextEdit(start, end, hint.fix)
     return None
-
-
-def _usedforsecurity_edit(finding: Finding, tree: ast.AST, index: SourceIndex, source: str) -> Optional[TextEdit]:
-    if not finding.matched_api.endswith((".md5", ".sha1")):
-        return None
-    call = find_call(tree, finding.line, finding.column)
-    if call is None or any(k.arg == "usedforsecurity" for k in call.keywords):
-        return None
-    _, end = index.span(call)
-    close = end - 1
-    if source[close] != ")":
-        return None
-    between = source[index.span(call.func)[1] : close]
-    before = between.split("(", 1)[1].rstrip() if "(" in between else ""
-    if not before:
-        text = "usedforsecurity=False"
-    elif before.endswith(","):
-        text = " usedforsecurity=False"
-    else:
-        text = ", usedforsecurity=False"
-    return TextEdit(close, close, text)

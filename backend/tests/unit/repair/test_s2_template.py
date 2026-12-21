@@ -56,13 +56,11 @@ def test_cr5_call_shapes(tmp_path, call, expected):
     assert expected in result.candidate_code
 
 
-def test_cr1_md5_hexdigest_becomes_pbkdf2(tmp_path):
+def test_cr1_does_not_discard_salt_without_reader(tmp_path):
     source = "import hashlib\n\ndef hash_password(password):\n    return hashlib.md5(password.encode()).hexdigest()\n"
     result, _ = _repair_source(tmp_path, source)
-    assert result.status is RepairStatus.PRODUCED
-    assert 'hashlib.pbkdf2_hmac("sha256", password.encode(), os.urandom(16), 600000).hex()' in result.candidate_code
-    assert "import os" in result.candidate_code
-    assert _reanalyze(tmp_path, result.candidate_code) == []
+    assert result.status is RepairStatus.NO_REPAIR
+    assert result.candidate_code is None
 
 
 def test_cr1_unsupported_pattern_is_no_repair(tmp_path):
@@ -73,14 +71,14 @@ def test_cr1_unsupported_pattern_is_no_repair(tmp_path):
     assert len(result.unrepaired_finding_ids) == len(findings)
 
 
-def test_cr2_has_no_template(tmp_path):
+def test_cr2_unsupported_ecb_shape(tmp_path):
     source = Path("tests/fixtures/cr2/vulnerable.py").read_text(encoding="utf-8")
     result, _ = _repair_source(tmp_path, source)
     assert result.status is RepairStatus.NO_REPAIR
-    assert "ECB" in " ".join(result.notes)
+    assert "writer/reader" in " ".join(result.notes)
 
 
-def test_cr3_static_iv_replaced_with_random(tmp_path):
+def test_cr3_does_not_discard_iv_without_reader(tmp_path):
     source = (
         "from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes\n"
         "IV = b'0123456789abcdef'\n\n"
@@ -88,22 +86,37 @@ def test_cr3_static_iv_replaced_with_random(tmp_path):
         "    return Cipher(algorithms.AES(key), modes.CBC(IV)).encryptor().update(data)\n"
     )
     result, _ = _repair_source(tmp_path, source)
-    assert result.status is RepairStatus.PRODUCED
-    assert "modes.CBC(os.urandom(16))" in result.candidate_code
+    assert result.status is RepairStatus.NO_REPAIR
+    assert result.candidate_code is None
 
 
 def test_cr4_salt_and_iterations_both_repaired(tmp_path):
     source = (
         "import hashlib\nSALT = b'static'\nITERATIONS = 1000\n\n"
         "def hash_password(password):\n"
-        "    return hashlib.pbkdf2_hmac('sha256', password, SALT, ITERATIONS).hex()\n"
+        "    return hashlib.pbkdf2_hmac('sha256', password.encode(), SALT, ITERATIONS).hex()\n"
+        "\ndef verify(password, record):\n    return hash_password(password) == record\n"
     )
     result, findings = _repair_source(tmp_path, source)
     assert len(findings) == 2
     assert result.status is RepairStatus.PRODUCED
-    assert "hashlib.pbkdf2_hmac('sha256', password, os.urandom(16), 600000)" in result.candidate_code
+    assert "_salt = os.urandom(16)" in result.candidate_code
+    assert "bytes.fromhex" in result.candidate_code
+    assert "600000" in result.candidate_code
     assert len(result.repaired_finding_ids) == 2
-    assert _reanalyze(tmp_path, result.candidate_code) == []
+    assert result.candidate_code.count("def verify(") == 1
+
+
+def test_multiple_verifiers_do_not_get_partially_migrated(tmp_path):
+    source = (
+        "import hashlib\n"
+        "def hash_password(password):\n    return hashlib.md5(password.encode()).hexdigest()\n"
+        "def verify(p, saved):\n    return hash_password(p) == saved\n"
+        "def check(value, digest):\n    return digest == hash_password(value)\n"
+    )
+    result, _ = _repair_source(tmp_path, source)
+    assert result.status is RepairStatus.NO_REPAIR
+    assert result.candidate_code is None
 
 
 def test_partial_repair_records_unrepaired_findings(tmp_path):

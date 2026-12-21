@@ -24,7 +24,7 @@ class LLMRepairStrategy(RepairStrategy):
     """
 
     strategy_id = StrategyId.S3
-    prompt_id = "s3_v1"
+    prompt_id = "s3_v3"
 
     def __init__(
         self,
