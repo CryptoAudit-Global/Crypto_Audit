@@ -58,7 +58,7 @@ flowchart TD
     ol & orc --> resp[("LLMResponse<br/>text · provider · model")]
     resp --> parser["repair/parser.py (S3/S4)<br/>or reporting/ai_explanation.py"]
 
-    prompts[("prompts/<br/>repair/s3_v1.yaml · repair/s4_v1.yaml<br/>explanation/explain_v1.yaml")] -.-> router
+    prompts[("prompts/<br/>repair/s3_v3.yaml · repair/s4_v4.yaml<br/>explanation/explain_v1.yaml")] -.-> router
 
     classDef warn fill:#fdf1e3,stroke:#c98a1b,color:#3a2a05
     class unavailable,nr warn

@@ -6,6 +6,7 @@ from typing import List, Optional, Sequence
 from cryptoaudit.analysis.analyzer import AnalyzerEngine
 from cryptoaudit.config.settings import Settings
 from cryptoaudit.llm.client import LLMClient
+from cryptoaudit.llm.groq_client import GroqClient
 from cryptoaudit.llm.ollama_client import OllamaClient
 from cryptoaudit.llm.openrouter_client import OpenRouterClient
 from cryptoaudit.llm.router import LLMBackend, RoutingLLMClient
@@ -52,6 +53,12 @@ def build_scanners(settings: Settings) -> List[Scanner]:
 def build_llm(settings: Settings) -> RoutingLLMClient:
     """LLM client for S3/S4 and AI explanations according to CRYPTOAUDIT_LLM_PROVIDER."""
     backends = []
+    if settings.llm_provider == "groq" and settings.groq_api_key:
+        groq = GroqClient(settings.groq_api_key.get_secret_value().strip(), settings.llm_timeout)
+        backends.append(LLMBackend(
+            name="groq", client=groq, model=settings.groq_model, context_window=settings.groq_context,
+            is_available=lambda: groq.is_available(settings.groq_model), send_num_ctx=False,
+        ))
     if settings.llm_provider in ("ollama", "auto"):
         ollama = OllamaClient(settings.llm_base_url, timeout=settings.llm_timeout)
         backends.append(
@@ -100,7 +107,7 @@ def build_strategies(
             strategies.append(
                 cls(
                     llm,
-                    model=settings.llm_model,
+                    model=settings.groq_model if settings.llm_provider == "groq" else settings.llm_model,
                     temperature=settings.llm_temperature,
                     seed=settings.llm_seed,
                     max_tokens=settings.llm_max_tokens,

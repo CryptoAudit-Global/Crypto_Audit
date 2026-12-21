@@ -1,3 +1,5 @@
+<p><img src="docs/brand/cryptoaudit-logo.svg" alt="CryptoAudit" height="40"></p>
+
 # CryptoAudit
 
 CryptoAudit finds cryptographic misuse in Python code, proposes repairs and validates each repair
@@ -56,10 +58,10 @@ records its rule, severity, confidence, location, matched API, evidence and reme
 
 | Id | Strategy | Behaviour |
 |---|---|---|
-| **S1** | Scanner hint | Applies a scanner's own machine-applicable fix (e.g. Bandit B324) when it matches a CryptoAudit finding |
-| **S2** | Template | Deterministic AST transformations per rule (CR1, CR3, CR4, CR5) |
-| **S3** | LLM | Single-shot, temperature 0, fixed seed, versioned prompt, strict output parser |
-| **S4** | Migration-aware LLM | S3 plus guidance to keep legacy data readable |
+| **S1** | Scanner hint | Use shared templates on matching Bandit diagnostics or apply an aligned Semgrep edit |
+| **S2** | Template | Update supported writer/reader pairs together (CR1–CR4) or replace token generation (CR5) |
+| **S3** | LLM | Single-shot repair with input compatibility requirements, temperature 0 and strict parsing (`s3_v3`) |
+| **S4** | Migration-aware LLM | Preserve legacy reads when required and keep fresh output formats unchanged (`s4_v4`) |
 
 S1 and S2 always run. S3 and S4 run when a language model is available (see
 [Language models](#language-models-for-s3s4)). A strategy that cannot produce code reports
@@ -176,6 +178,7 @@ run S1 and S2 and the results page lists S3/S4 as skipped.
 |---|---|
 | `ollama` | Local model only. Code never leaves the machine. |
 | `openrouter` | Hosted model through OpenRouter. |
+| `groq` | Groq only. Set `CRYPTOAUDIT_GROQ_API_KEY` in the backend environment. The default model is `openai/gpt-oss-120b`. |
 | `auto` (default) | Ollama when its model is available, otherwise OpenRouter if a key is set. |
 
 ```sh
@@ -187,7 +190,13 @@ CRYPTOAUDIT_OPENROUTER_API_KEY=sk-or-...
 CRYPTOAUDIT_OPENROUTER_MODEL=qwen/qwen-2.5-coder-32b-instruct
 ```
 
-> **Privacy:** with OpenRouter, the files being repaired, including private repository code, are
+For a Groq benchmark, set `CRYPTOAUDIT_LLM_PROVIDER=groq` and run
+`cryptoaudit bench run -s S3,S4 --sandbox docker` from the backend directory.
+The Groq client retries rate-limited generations up to twice. Check your account limits before running.
+Use `CRYPTOAUDIT_GROQ_MODEL` and `CRYPTOAUDIT_GROQ_CONTEXT` to change the model and token budget.
+
+> **Privacy:** Groq receives the repair prompts and source files when you select it.
+> With OpenRouter, the files being repaired, including private repository code, are
 > sent to OpenRouter and the model provider it routes to. Every LLM result records which provider
 > and model produced it.
 
@@ -379,6 +388,7 @@ CI runs the backend tests on Python 3.11 and 3.12. Tests run with isolated setti
 | Document | Contents |
 |---|---|
 | [docs/diagrams/](docs/diagrams/README.md) | Illustrated explanations: architecture, scan flow, sign-in, ingestion, analyzer, strategies, validation, data model, every backend and frontend file |
+| [docs/brand/](docs/brand/README.md) | The CryptoAudit logo: symbol, wordmark, dark and white versions, app icon, usage |
 | [docs/development/website.md](docs/development/website.md) | Website setup, OAuth scopes, LLM options, large repositories, security notes |
 | [docs/architecture/system-design.md](docs/architecture/system-design.md) | Components, strategies, gates, reproducibility |
 | [docs/architecture/data-flow.md](docs/architecture/data-flow.md) | How data moves between stages and across the hidden-oracle boundary |

@@ -92,31 +92,25 @@ def test_every_case_and_strategy_is_recorded(run_results):
 
 def test_expected_research_outcomes(run_results):
     v = run_results["verdicts"]
-    # S2 secrets template fully repairs CR5.
-    assert v[("cr5_session_token", "S2")] is Verdict.VERIFIED
-    # S2 templates that drop the salt/IV break functionality and legacy data.
-    for case in ("cr1_password_md5", "cr3_static_iv", "cr4_weak_kdf"):
-        assert v[(case, "S2")] is Verdict.FAILED
-    # No ECB template exists: explicitly no candidate, never success.
-    assert v[("cr2_ecb_records", "S2")] is Verdict.NO_CANDIDATE
+    assert all(v[(case, "S2")] is Verdict.VERIFIED for case in REPO.case_ids())
     # An unchanged module echoed by an LLM is never accepted.
     assert all(v[(case, "S3")] is Verdict.FAILED for case in REPO.case_ids())
     # Unparseable LLM output is PARSE_ERROR -> NO_CANDIDATE.
     assert all(v[(case, "S4")] is Verdict.NO_CANDIDATE for case in REPO.case_ids())
 
 
-def test_scanner_silencing_repair_is_not_accepted(run_results):
-    """S1 applies Bandit's own hint (usedforsecurity=False): Bandit goes quiet, V2 still fails."""
+def test_scanner_guided_repairs_preserve_legacy_verification(run_results):
     s1 = next(r for r in run_results["runs"]["cr1_password_md5"].runs if r.outcome.strategy_id is StrategyId.S1)
     assert s1.candidate.repair.status is RepairStatus.PRODUCED
-    assert "usedforsecurity=False" in s1.candidate.code
-    assert s1.outcome.scanner_results["bandit"] is True
-    assert s1.report.status(GateId.V2) is GateStatus.FAIL
-    assert s1.outcome.verdict is Verdict.FAILED
+    assert "usedforsecurity" not in s1.candidate.code
+    assert s1.report.status(GateId.V2) is GateStatus.PASS
+    assert s1.report.status(GateId.V3) is GateStatus.PASS
+    assert s1.outcome.verdict is Verdict.VERIFIED
+    assert run_results["verdicts"][("cr5_session_token", "S1")] is Verdict.VERIFIED
 
 
 def test_s1_without_actionable_hint_is_not_applicable(run_results):
-    s1 = next(r for r in run_results["runs"]["cr5_session_token"].runs if r.outcome.strategy_id is StrategyId.S1)
+    s1 = next(r for r in run_results["runs"]["cr3_static_iv"].runs if r.outcome.strategy_id is StrategyId.S1)
     assert s1.candidate.repair.status is RepairStatus.NOT_APPLICABLE
     assert s1.outcome.verdict is Verdict.NO_CANDIDATE
 

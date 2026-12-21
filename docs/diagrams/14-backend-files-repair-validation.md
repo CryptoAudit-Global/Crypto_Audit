@@ -9,7 +9,7 @@ packages may not import `validation`; an import-boundary test enforces it.
 |---|---|
 | `repair/` | Build the `RepairRequest`, run S1–S4, apply edits, render prompts and parse model output |
 | `llm/` | Model backends (Ollama, OpenRouter), routing between them, token budgeting, prompt loading |
-| `prompts/` | Versioned prompt files: `repair/s3_v1.yaml`, `repair/s4_v1.yaml`, `explanation/explain_v1.yaml` |
+| `prompts/` | Active prompts include `repair/s3_v3.yaml`, `repair/s4_v4.yaml` and `explanation/explain_v1.yaml`. Earlier versions are retained. |
 | `validation/` | Integrity checks, V0–V3 gates, the verdict, hidden-test access, sandbox and scanner wrappers |
 
 See [07 repair strategies](07-repair-strategies.md), [08 LLM routing](08-llm-routing.md),
@@ -26,8 +26,9 @@ flowchart LR
         rp_reg["registry.py<br/>StrategyId → strategy"]
         rp_req["request.py<br/>build_repair_request: public input only"]
         rp_edits["edits.py<br/>position-based edits that keep formatting,<br/>innermost-call lookup, ensure_import"]
-        rp_s1["s1_hint.py<br/>S1: apply scanner's machine-applicable fix"]
-        rp_s2["s2_template.py<br/>S2: per-rule AST templates (CR1, CR3, CR4, CR5)"]
+        rp_s1["s1_hint.py<br/>S1: Bandit-guided templates or Semgrep edits"]
+        rp_s2["s2_template.py and paired.py<br/>S2: per-rule AST templates (CR1–CR5)"]
+        rp_s1 -. Bandit guidance .-> rp_s2
         rp_s3["s3_llm.py<br/>S3: single-shot LLM repair, budget-checked"]
         rp_s4["s4_migration.py<br/>S4: S3 + migration guidance"]
         rp_prompt["prompt_builder.py<br/>render versioned prompt from a RepairRequest"]
@@ -54,8 +55,8 @@ flowchart LR
 
     subgraph PROMPTS["backend/prompts/"]
         direction TB
-        p_s3["repair/s3_v1.yaml"]
-        p_s4["repair/s4_v1.yaml"]
+        p_s3["repair/s3_v3.yaml"]
+        p_s4["repair/s4_v4.yaml"]
         p_ex["explanation/explain_v1.yaml"]
     end
 

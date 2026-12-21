@@ -17,7 +17,10 @@ class Settings(BaseSettings):
     # Repair / LLM (S3, S4, AI explanations)
     # ollama: local only. openrouter: hosted (code is sent to OpenRouter). auto: Ollama when its model is
     # available, otherwise OpenRouter when an API key is configured.
-    llm_provider: Literal["ollama", "openrouter", "auto"] = "ollama"
+    llm_provider: Literal["ollama", "openrouter", "groq", "auto"] = "ollama"
+    groq_api_key: Optional[SecretStr] = None
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_context: int = 8192
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5-coder:7b"
     llm_temperature: float = 0.0

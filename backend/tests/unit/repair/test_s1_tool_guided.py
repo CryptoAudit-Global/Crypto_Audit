@@ -31,12 +31,12 @@ def _request(tmp_path, source):
     return build_repair_request("module.py", source, AnalyzerEngine().analyze_file(module).findings)
 
 
-def test_bandit_b324_hint_applies_usedforsecurity(tmp_path):
+def test_bandit_b324_never_suppresses_password_hash_warning(tmp_path):
     scanner = FakeScanner("bandit", [ScannerIssue(tool="bandit", rule_id="B324", line=4)])
     result = ToolGuidedRepairStrategy([scanner]).repair(_request(tmp_path, MD5_SOURCE))
-    assert result.status is RepairStatus.PRODUCED
+    assert result.status is RepairStatus.NOT_APPLICABLE
     assert result.strategy_id is StrategyId.S1
-    assert "hashlib.md5(password.encode(), usedforsecurity=False).hexdigest()" in result.candidate_code
+    assert result.candidate_code is None
 
 
 def test_hint_on_unrelated_line_is_ignored(tmp_path):
@@ -46,12 +46,12 @@ def test_hint_on_unrelated_line_is_ignored(tmp_path):
     assert result.candidate_code is None
 
 
-def test_non_actionable_hint_is_not_applicable(tmp_path):
+def test_bandit_b311_token_uses_secrets(tmp_path):
     source = "import random\n\ndef session_token():\n    return random.choice('ab')\n"
     scanner = FakeScanner("bandit", [ScannerIssue(tool="bandit", rule_id="B311", line=4)])
     result = ToolGuidedRepairStrategy([scanner]).repair(_request(tmp_path, source))
-    assert result.status is RepairStatus.NOT_APPLICABLE
-    assert result.unrepaired_finding_ids
+    assert result.status is RepairStatus.PRODUCED
+    assert "secrets.choice" in result.candidate_code
 
 
 def test_semgrep_fix_is_applied_by_offsets(tmp_path):
@@ -80,6 +80,8 @@ def test_s1_is_deterministic(tmp_path):
 
 @pytest.mark.skipif(shutil.which("bandit") is None, reason="bandit not installed")
 def test_real_bandit_guidance(tmp_path):
-    result = ToolGuidedRepairStrategy([BanditScanner()]).repair(_request(tmp_path, MD5_SOURCE))
+    source = MD5_SOURCE + "\ndef check(password, value):\n    return hash_password(password) == value\n"
+    result = ToolGuidedRepairStrategy([BanditScanner()]).repair(_request(tmp_path, source))
     assert result.status is RepairStatus.PRODUCED
-    assert "usedforsecurity=False" in result.candidate_code
+    assert "usedforsecurity" not in result.candidate_code
+    assert "pbkdf2_hmac" in result.candidate_code

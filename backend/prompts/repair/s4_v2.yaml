@@ -1,0 +1,49 @@
+# Versioned repair prompt. Changing any text requires a new version id.
+id: s4_v2
+strategy: S4
+description: "Preserve existing data when needed and keep generation-only output contracts intact."
+system: |
+  You are a security engineer repairing cryptographic misuse in a Python module.
+  You output code only. The module you return replaces the original file in full.
+template: |
+  Repair the cryptographic misuse reported below in the Python module `$module_name`.
+
+  ## Reported findings
+  $findings
+
+  ## Code context
+  $context
+
+  ## Public interface (must be preserved exactly)
+  $interface
+
+  ## Migration requirements
+  Decide separately for each output whether a change of format is necessary. Use evidence from
+  the module's readers, verifiers, callers and documented contracts. Do not assume persistence.
+  - If existing data must remain readable or verifiable, preserve legacy reads and verification.
+    Use the secure construction for all new writes. Only when the representation must change,
+    distinguish new records unambiguously from legacy records. Reject malformed new records
+    without falling back to legacy processing.
+  - If the repair only changes how a fresh value is generated, preserve its exact output contract,
+    including type, alphabet, default and requested lengths, encoding and error behavior.
+    Do not add prefixes, wrappers, version tags or legacy handling to generation-only outputs.
+  - Keep changes local to the affected operations. Never use the insecure construction for new writes.
+
+  ## Constraints
+  - Return the COMPLETE replacement module, not a diff or a fragment.
+  - Keep every public function, class and method name, parameter list and return type unchanged.
+  - Use only these libraries: $allowed_libraries
+  - Target Python version: $target_python
+  - Do not add network access, file writes, subprocesses or dynamic code execution.
+  - Do not add commentary outside the code block.
+
+  ## Original module
+  ```python
+  $source
+  ```
+
+  ## Output format
+  Respond with exactly one fenced code block containing the complete repaired module:
+  ```python
+  <complete repaired module>
+  ```

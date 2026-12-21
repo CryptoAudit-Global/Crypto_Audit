@@ -37,6 +37,34 @@ def fake_openrouter(monkeypatch, models=("qwen/qwen-2.5-coder-32b-instruct",), s
     return calls
 
 
+def test_groq_route_and_completion(monkeypatch):
+    model = "openai/gpt-oss-120b"
+    calls = fake_openrouter(monkeypatch, models=(model,))
+    client = build_llm(Settings(llm_provider="groq", groq_api_key="test", openrouter_api_key="unused"))
+    assert [b.name for b in client.backends] == ["groq"]
+    result = client.generate(LLMRequest(model="ignored", system="sys", prompt="usr", max_tokens=400))
+    assert result.provider == "groq" and result.text == "hello"
+    assert calls[-1].full_url == "https://api.groq.com/openai/v1/chat/completions"
+    data = json.loads(calls[-1].data)
+    assert data["model"] == model and data["max_completion_tokens"] == 400
+    assert "max_tokens" not in data and "num_ctx" not in data
+
+
+def test_groq_missing_key_does_not_fall_back():
+    assert not build_llm(Settings(llm_provider="groq", openrouter_api_key="unused")).backends
+
+
+@pytest.mark.parametrize("status,expected", [(429, [61, 61]), (401, [])])
+def test_groq_retries_only_rate_limits(monkeypatch, status, expected):
+    delays = []
+    monkeypatch.setattr("cryptoaudit.llm.groq_client.time.sleep", delays.append)
+    fake_openrouter(monkeypatch, models=("openai/gpt-oss-120b",), status=status)
+    client = build_llm(Settings(llm_provider="groq", groq_api_key="test"))
+    with pytest.raises(CryptoAuditError, match="Groq"):
+        client.generate(LLMRequest(model="m", system="s", prompt="p"))
+    assert delays == expected
+
+
 def test_openrouter_sends_chat_completion(monkeypatch):
     calls = fake_openrouter(monkeypatch)
     response = OpenRouterClient("sk-or-test").generate(
@@ -162,3 +190,28 @@ def test_openrouter_provider_errors_are_readable(monkeypatch):
     message = excinfo.value.message
     assert message.startswith("OpenRouter error (HTTP 400): Provider returned error: AiError: Bad input")
     assert "'/seed' must be >= 1" in message and "a8c4-0960" not in message and "{" not in message
+
+
+def test_router_peek_never_waits_on_a_slow_availability_check():
+    import threading
+    import time
+
+    release = threading.Event()
+
+    def slow_check():
+        release.wait(5)  # stands in for a network probe that takes a while
+        return True
+
+    slow = LLMBackend("ollama", FakeClient("ollama"), "ollama-model", 8192, slow_check, True)
+    router = RoutingLLMClient([slow])
+
+    started = time.monotonic()
+    assert router.peek() is None  # nothing known yet: answers at once and checks in the background
+    assert time.monotonic() - started < 0.5
+    assert router.describe(wait=False) == "ollama:ollama-model"
+
+    release.set()
+    deadline = time.monotonic() + 5
+    while router.peek() is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert router.peek() is slow  # the background check filled in the answer

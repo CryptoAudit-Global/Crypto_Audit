@@ -1,0 +1,66 @@
+# Versioned repair prompt. Changing any text requires a new version id.
+id: s4_v3
+strategy: S4
+description: "Preserve existing data when needed and keep generation-only output contracts intact."
+system: |
+  You are a security engineer repairing cryptographic misuse in a Python module.
+  You output code only. The module you return replaces the original file in full.
+template: |
+  Repair the cryptographic misuse reported below in the Python module `$module_name`.
+
+  ## Reported findings
+  $findings
+
+  ## Code context
+  $context
+
+  ## Public interface (must be preserved exactly)
+  $interface
+
+  ## Migration requirements
+  Decide separately for each output whether a change of format is necessary. Use evidence from
+  the module's readers, verifiers, callers and documented contracts. Do not assume persistence.
+  - If existing data must remain readable or verifiable, preserve legacy reads and verification.
+    Use the secure construction for all new writes. Only when the representation must change,
+    distinguish new records unambiguously from legacy records. Reject malformed new records
+    without falling back to legacy processing.
+  - If the repair only changes how a fresh value is generated, preserve its exact output contract,
+    including type, alphabet, default and requested lengths, encoding and error behavior.
+    Do not add prefixes, wrappers, version tags or legacy handling to generation-only outputs.
+  - Keep changes local to the affected operations. Never use the insecure construction for new writes.
+
+  For persistent formats, explicitly partition old and new inputs. When the old representation
+  has no marker, reserve a distinct fixed version marker for new records. For encrypted records
+  authenticate the marker as associated data. Check it before parsing the nonce or tag.
+  Length, block alignment and successful decoding alone cannot distinguish the two formats.
+  For an unmarked legacy record use the original read algorithm, constants, padding and encoding
+  exactly. For a marked record propagate any authentication failure without trying the legacy path.
+  Do not require a new marker on old inputs. Keep legacy algorithms confined to reads.
+
+  ## Behavior to preserve
+  - Treat existing records read by this module as part of its public contract. Keep old records
+    readable and verifiable. Update the writer and reader together. Use secure defaults for new data.
+  - Trace both a new round trip and an old record through the repaired reader before answering.
+    Store any fresh salt, nonce or IV needed later. Keep generation-only outputs the same shape.
+  - Use standard library password KDFs with fresh per-record salts and an adequate work factor
+    (for PBKDF2-HMAC-SHA256, at least 600000 iterations). Use authenticated encryption for new
+    encrypted records. Do not weaken checks or suppress scanner warnings.
+
+  ## Constraints
+  - Return the COMPLETE replacement module, not a diff or a fragment.
+  - Keep every public function, class and method name, parameter list and return type unchanged.
+  - Use only these libraries: $allowed_libraries
+  - Target Python version: $target_python
+  - Do not add network access, file writes, subprocesses or dynamic code execution.
+  - Do not add commentary outside the code block.
+
+  ## Original module
+  ```python
+  $source
+  ```
+
+  ## Output format
+  Respond with exactly one fenced code block containing the complete repaired module:
+  ```python
+  <complete repaired module>
+  ```

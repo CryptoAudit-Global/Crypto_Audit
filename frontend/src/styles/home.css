@@ -715,6 +715,8 @@ html.home-snap {
 }
 
 .home-nav-brand {
+  display: inline-flex;
+  align-items: center;
   border-radius: 10px;
 }
 
@@ -864,13 +866,6 @@ html.home-snap {
 .slide-nav button:focus-visible .slide-nav-label {
   opacity: 1;
   translate: 0 0;
-}
-
-/* ---------- Leaving the page ---------- */
-.route-stage.is-leaving .home-nav,
-.route-stage.is-leaving .slide-nav {
-  opacity: 0;
-  transition: opacity 160ms ease-in;
 }
 
 /* ---------- Reduced motion ---------- */
