@@ -98,7 +98,6 @@ function CodeViewer({ code, path, title, language, marks = {}, markers = {}, con
         <div className="code-file">
           <FileCode2 size={14} aria-hidden="true" />
           {title ? <span className="code-title">{title}</span> : null}
-          {path ? <span className="code-path mono">{path}</span> : null}
         </div>
         <div className="code-tools">
           <span className="code-lang">{LANGUAGE_LABELS[lang] || lang}</span>
@@ -109,7 +108,7 @@ function CodeViewer({ code, path, title, language, marks = {}, markers = {}, con
             </button>
           ) : null}
           {code ? (
-            <button type="button" className="code-tool" onClick={copy} aria-label="Copy code">
+            <button type="button" className="code-tool" onClick={copy} aria-label={`Copy ${title} code`}>
               {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
               <span className="code-tool-label">{copied ? 'Copied' : 'Copy'}</span>
             </button>

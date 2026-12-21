@@ -20,7 +20,7 @@ const STATUS_TONE = {
   PASS: 'success',
   FAIL: 'danger',
   ERROR: 'danger',
-  NOT_RUN: 'neutral',
+  NOT_RUN: 'warning',
   NOT_APPLICABLE: 'neutral',
 };
 
@@ -57,7 +57,7 @@ function FoundSection({ points }) {
       </ul>
       {guidance.map((text) => (
         <p key={text} className="why-note">
-          <strong className="text-strong">How to fix.</strong> {text}
+          <strong className="text-strong">How to fix</strong> {text}
         </p>
       ))}
     </>
@@ -199,6 +199,18 @@ function sectionBody(section) {
   return <PlainSection points={section.points} />;
 }
 
+// Keep the original narrative next to the structured results it describes.
+export function EvidenceDetails({ explanation, title }) {
+  const section = explanation.sections.find((item) => item.title === title);
+  if (!section?.points.length) return null;
+  return (
+    <details className="evidence-details">
+      <summary>{title === 'Scanners vs validation' ? 'Scanner interpretation' : title}</summary>
+      {sectionBody(section)}
+    </details>
+  );
+}
+
 /**
  * Evidence-based "why" for a candidate. The optional AI text only rephrases this evidence; it is labelled
  * as such and never changes the verdict.
@@ -209,6 +221,11 @@ function ExplanationPanel({ scanId, run, aiAvailable }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { explanation } = run;
+  const sections = explanation.sections.filter(
+    ({ title, points }) => points.length && !['Validation evidence', 'Scanners vs validation', 'What CryptoAudit found'].includes(title),
+  );
+  const reasons = sections.filter(({ title }) => title.startsWith('Verdict:'));
+  const changes = sections.filter((section) => !reasons.includes(section));
 
   const requestAi = async () => {
     setLoading(true);
@@ -242,6 +259,10 @@ function ExplanationPanel({ scanId, run, aiAvailable }) {
     <div className="explanation">
       <p className="explanation-headline">{explanation.headline}</p>
 
+      {reasons.map((section) => (
+        <div key={section.title} aria-label={section.title} role="group">{sectionBody(section)}</div>
+      ))}
+
       {explanation.limitations.length ? (
         <Alert tone="warning" title="Limitations">
           {explanation.limitations.length === 1 ? (
@@ -256,14 +277,14 @@ function ExplanationPanel({ scanId, run, aiAvailable }) {
         </Alert>
       ) : null}
 
-      {explanation.sections
-        .filter((section) => section.points.length)
-        .map((section) => (
-          <div key={section.title} className="explanation-section">
-            <h4>{section.title}</h4>
-            {sectionBody(section)}
-          </div>
-        ))}
+      {changes.map((section) => (
+        <div key={section.title} className="explanation-section">
+          <h4>{section.title}</h4>
+          {sectionBody(section)}
+        </div>
+      ))}
+
+      <EvidenceDetails explanation={explanation} title="What CryptoAudit found" />
 
       <div className="ai-explanation">
         {ai ? (

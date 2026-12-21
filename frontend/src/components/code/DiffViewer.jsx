@@ -1,34 +1,12 @@
 import { useMemo } from 'react';
 import { GitCompareArrows } from 'lucide-react';
+import { parseDiff } from '../../utils/diff';
 import { highlight } from '../../utils/highlight';
 import { CodeTokens } from './CodeViewer';
 
-function parseDiff(diff) {
-  const rows = [];
-  let oldLine = 0;
-  let newLine = 0;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('---') || line.startsWith('+++')) continue;
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line);
-    if (hunk) {
-      oldLine = Number(hunk[1]);
-      newLine = Number(hunk[2]);
-      rows.push({ type: 'hunk', text: line });
-    } else if (line.startsWith('-')) {
-      rows.push({ type: 'removed', old: oldLine++, text: line.slice(1) });
-    } else if (line.startsWith('+')) {
-      rows.push({ type: 'added', new: newLine++, text: line.slice(1) });
-    } else if (oldLine) {
-      rows.push({ type: 'context', old: oldLine++, new: newLine++, text: line.slice(1) });
-    }
-  }
-  return rows;
-}
-
 /** Unified diff with old/new line numbers and syntax-highlighted lines. */
-function DiffViewer({ diff, path, title = 'Unified diff' }) {
+function DiffViewer({ diff, path, hasCandidate, title = 'Unified diff' }) {
   const rows = useMemo(() => parseDiff(diff || ''), [diff]);
-  const stats = rows.reduce((acc, row) => ({ ...acc, [row.type]: (acc[row.type] || 0) + 1 }), {});
 
   return (
     <figure className="code-viewer">
@@ -37,10 +15,6 @@ function DiffViewer({ diff, path, title = 'Unified diff' }) {
           <GitCompareArrows size={14} aria-hidden="true" />
           <span className="code-title">{title}</span>
           {path ? <span className="code-path mono">{path}</span> : null}
-        </div>
-        <div className="code-tools">
-          <span className="diff-stat added">+{stats.added || 0}</span>
-          <span className="diff-stat removed">−{stats.removed || 0}</span>
         </div>
       </figcaption>
       {rows.length ? (
@@ -73,7 +47,7 @@ function DiffViewer({ diff, path, title = 'Unified diff' }) {
           )}
         </div>
       ) : (
-        <p className="code-empty">No textual change.</p>
+        <p className="code-empty">{hasCandidate ? 'No textual change.' : 'No candidate was produced. There is no diff to display.'}</p>
       )}
     </figure>
   );

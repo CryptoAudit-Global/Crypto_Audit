@@ -322,89 +322,261 @@ button.tree-row:disabled {
   transition: width 400ms var(--ease);
 }
 
-.location {
-  overflow-wrap: break-word; /* break long paths only when they cannot fit, never mid-name otherwise */
+/* Keep the surrounding scan dashboard and navigation on their usual surfaces. */
+.app-main:has(.finding-overview),
+.app-main:has(.findings-title),
+section.findings-report {
+  background: color-mix(in srgb, var(--surface) 93%, var(--text));
 }
 
-/* ---------- Finding detail ---------- */
+.app-main:has(.finding-overview),
+.app-main:has(.findings-title) {
+  min-height: 100vh;
+}
+
+section.findings-report {
+  padding: clamp(10px, 1.5vw, 20px);
+  border-radius: var(--radius-lg);
+}
+
+/* Increase contrast only within the findings report. */
+.findings-report,
+.app-content:has(> .finding-overview) {
+  --accent-subtle: color-mix(in srgb, var(--accent) 19%, var(--surface));
+  --code-added: color-mix(in srgb, var(--success) 19%, var(--surface));
+  --code-removed: color-mix(in srgb, var(--danger) 16%, var(--surface));
+  --code-flagged: color-mix(in srgb, var(--color-highlight) 88%, var(--warning));
+  --text-2: color-mix(in srgb, var(--color-text-2) 75%, var(--text));
+  --text-3: var(--text-2);
+  --syn-comment: var(--text-2);
+}
+
+.repair-review > .tabs .tab.is-active .badge {
+  filter: brightness(0.83);
+}
+
+.findings-report .data-table tr.is-clickable:hover {
+  background: var(--accent-subtle);
+}
+
+/* Findings across repositories and within one scan */
+.findings-report .filter-controls > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.findings-report .select {
+  flex: 1 1 126px;
+}
+
+.findings-report .search-bar {
+  flex: 2 1 260px;
+}
+
+.findings-report .data-table thead th,
+.scanner-table thead th {
+  background: var(--neutral-subtle);
+  color: var(--text-2);
+  border-color: var(--border);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.findings-report .issue-name {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.findings-report .row-link:focus-visible .finding-directory {
+  display: block;
+}
+
+.finding-path,
+.findings-report .data-table td {
+  overflow-wrap: anywhere;
+}
+
+.finding-directory {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+@media (min-width: 761px) {
+  .findings-report .data-table :is(td, th) {
+    padding-inline: var(--space-3);
+  }
+
+  .findings-report .data-table td {
+    padding-block: var(--space-4);
+  }
+
+  .findings-report .data-table .cell-strategy {
+    width: 40px;
+    padding-inline: var(--space-1);
+  }
+
+  .findings-report .cell-location {
+    width: 22%;
+    min-width: 138px;
+  }
+
+  .findings-report .cell-repository {
+    width: 15%;
+    min-width: 108px;
+  }
+}
+
+/* Finding detail */
+.finding-overview,
+.repair-review {
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.finding-overview .panel-header {
+  border-bottom: 1px solid var(--border);
+  padding-block: var(--space-3);
+  align-items: center;
+}
+
+.finding-overview .panel-title {
+  font-size: var(--text-sm);
+}
+
 .finding-summary {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  line-height: 1.6;
 }
 
-.finding-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.finding-facts .severity {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
+.finding-summary h2,
+.evidence-block figcaption,
+.finding-api dt {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
 }
 
 .finding-lead {
-  max-width: 90ch;
+  margin-bottom: var(--space-4);
   font-size: var(--text-md);
 }
 
 .evidence-block {
-  margin: 0;
-}
-
-.evidence-block figcaption {
-  margin-bottom: var(--space-1);
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-
-.finding-api {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-  font-size: var(--text-sm);
-}
-
-.finding-api dt {
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  margin: 0 0 var(--space-3);
 }
 
 .finding-api dd {
   margin: 0;
-  min-width: 0;
+  font-size: var(--text-sm);
 }
 
-.guidance {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+.repair-review > .tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 0;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+.repair-review > .tabs .tab {
+  flex-direction: column;
+  align-items: flex-start;
+  height: auto;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  white-space: normal;
+  text-align: left;
+}
+
+.repair-review > .tabs .tab.is-active {
   background: var(--accent-subtle);
 }
 
-.guidance > svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--accent-hover);
+.repair-review > .tabs .badge {
+  padding: 0;
+  border: none;
+  background: transparent;
 }
 
-.guidance-title {
-  font-weight: 600;
+.repair-review > .tabs .badge svg {
+  color: inherit;
 }
 
-.guidance-text {
-  color: var(--text-2);
+.repair-review .tab-panel {
+  padding-top: var(--space-3);
+  gap: var(--space-3);
+}
+
+.repair-review .detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  margin-top: var(--space-3);
+}
+
+.detail-grid .panel-header {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.detail-grid .panel-title {
+  font-size: var(--text-lg);
+}
+
+.detail-grid .panel + .panel {
+  margin-top: 0;
+}
+
+.scanner-table :is(th, td) {
+  padding-inline: var(--space-2);
+}
+
+.scanner-table .simple-table tbody th {
+  white-space: normal;
+}
+
+.scanner-table .badge {
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+
+@container (max-width: 850px) {
+  .repair-review .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repair-review > .tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 680px) {
+  .finding-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+@container (max-width: 480px) {
+  .finding-overview .panel-header {
+    flex-wrap: wrap;
+  }
+
+  .repair-review > .tabs .tab,
+  .detail-grid .panel-header,
+  .detail-grid .panel-body {
+    padding-inline: var(--space-3);
+  }
 }
 
 /* Previous / next finding */
@@ -434,27 +606,6 @@ button.tree-row:disabled {
   overflow-wrap: anywhere;
 }
 
-.candidate-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.detail-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-}
-
-@media (max-width: 1100px) {
-  .detail-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .explanation {
   display: grid;
   gap: var(--space-4);
@@ -474,15 +625,26 @@ button.tree-row:disabled {
 }
 
 .explanation-section h4 {
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--text-base);
 }
 
-.explanation-section .bullet-list {
-  color: var(--text-2);
+.evidence-details {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.evidence-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.evidence-details[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.panel-body > .evidence-details {
+  margin-top: var(--space-3);
 }
 
 /* One row per sentence: small tags on the left, the text beside them. */
@@ -515,18 +677,17 @@ button.tree-row:disabled {
 .why-line,
 .why-rule,
 .why-gate {
-  padding: 1px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
   color: var(--text);
   font-size: var(--text-xs);
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .why-check {
   padding-left: var(--space-6);
+}
+
+.why-note strong {
+  display: block;
 }
 
 .why-note {
@@ -534,9 +695,7 @@ button.tree-row:disabled {
 }
 
 .why-change {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
   gap: var(--space-2) var(--space-4);
 }
 
@@ -596,6 +755,7 @@ button.tree-row:disabled {
 
 .ai-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   font-weight: 600;
@@ -633,25 +793,29 @@ button.tree-row:disabled {
 }
 
 .gate-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
+  column-gap: var(--space-2);
 }
 
-.gate-id {
-  font-weight: 600;
-  color: var(--text-2);
-}
-
+.gate-id,
 .gate-name {
-  font-weight: 500;
-  flex: 1;
+  font-weight: 600;
+}
+
+.gate-id,
+.gate-role {
+  color: var(--text-2);
+  font-size: var(--text-xs);
 }
 
 .gate-role {
-  color: var(--text-3);
-  font-size: var(--text-xs);
+  grid-column: 2;
+}
+
+.gate-head .badge {
+  grid-area: 1 / 3 / 3;
 }
 
 .gate-summary {

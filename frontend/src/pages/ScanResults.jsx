@@ -7,6 +7,7 @@ import VerdictBadge from '../components/VerdictBadge';
 import PageHeader, { SectionHeader } from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import { SeverityBadge } from '../components/ui/Badge';
+import { FindingIssue, FindingLocation } from '../components/FindingCells';
 import DataTable from '../components/ui/DataTable';
 import FilterBar, { SearchBar, Select } from '../components/ui/FilterBar';
 import StatusIndicator from '../components/ui/StatusIndicator';
@@ -119,17 +120,14 @@ function FindingsTable({ scanId, findings, strategies }) {
       sortValue: (item) => SEVERITY_ORDER[item.finding.severity] || 0,
       render: (item) => <SeverityBadge severity={item.finding.severity} />,
     },
+    { key: 'issue', header: 'Issue', className: 'cell-wrap', render: ({ finding }) => <FindingIssue finding={finding} /> },
     {
       key: 'location',
       header: 'Location',
       primary: true,
       sortValue: (item) => `${item.finding.file}:${String(item.finding.line).padStart(6, '0')}`,
-      render: (item) => (
-        <span className="mono location">
-          {item.finding.file}
-          <span className="muted">:{item.finding.line}</span>
-        </span>
-      ),
+      className: 'cell-location',
+      render: ({ finding }) => <FindingLocation finding={finding} />,
     },
     {
       key: 'rule',
@@ -141,7 +139,6 @@ function FindingsTable({ scanId, findings, strategies }) {
         </span>
       ),
     },
-    { key: 'issue', header: 'Issue', className: 'cell-wrap', render: (item) => <span className="clamp-2">{item.finding.explanation}</span> },
     {
       key: 'best',
       header: 'Best result',
@@ -158,7 +155,7 @@ function FindingsTable({ scanId, findings, strategies }) {
   ];
 
   return (
-    <section aria-labelledby="findings-heading">
+    <section className="findings-report" aria-labelledby="findings-heading">
       <SectionHeader id="findings-heading" title="Findings" description="Select a finding to compare the original code with each repair candidate." />
       <FilterBar summary={filtered.length === findings.length ? pluralize(findings.length, 'finding') : `${filtered.length} of ${findings.length} findings`}>
         <SearchBar value={query} onChange={setQuery} placeholder="Search file, API or description" label="Search findings" />

@@ -30,8 +30,8 @@ function GateTable({ gates = [] }) {
               <ul className="gate-checks">
                 {failing.map((check) => (
                   <li key={check.name}>
-                    <code>{check.name}</code>
-                    <span>{check.message || humanize(check.status)}</span>
+                    <span><code>{check.name}</code> · {humanize(check.status)}</span>
+                    {check.message ? <span>{check.message}</span> : null}
                   </li>
                 ))}
               </ul>

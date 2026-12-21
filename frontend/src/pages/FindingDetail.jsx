@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Copy, ExternalLink, Lightbulb } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Copy, ExternalLink } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import CodeCompare from '../components/CodeCompare';
-import ExplanationPanel from '../components/ExplanationPanel';
+import ExplanationPanel, { EvidenceDetails } from '../components/ExplanationPanel';
 import GateTable from '../components/GateTable';
 import VerdictBadge from '../components/VerdictBadge';
 import Button from '../components/ui/Button';
@@ -27,7 +27,7 @@ function ScannerComparison({ baseline, scannerResults }) {
 
   return (
     <>
-      <div className="table-scroll bordered">
+      <div className="table-scroll scanner-table">
         <table className="simple-table">
           <thead>
             <tr>
@@ -55,7 +55,7 @@ function ScannerComparison({ baseline, scannerResults }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small">A clean scanner result is evidence, not verification. Only the validation gates decide the verdict.</p>
+      <p className="muted small">Only validation gates decide the verdict. A clean scan alone cannot verify a repair.</p>
     </>
   );
 }
@@ -79,38 +79,27 @@ function breakAtDots(text) {
 function FindingSummary({ finding }) {
   return (
     <div className="finding-summary">
-      <div className="finding-facts">
-        <SeverityBadge severity={finding.severity} />
-        <Badge tone="neutral">
-          <span className="mono">{finding.rule_id}</span> · {RULE_NAMES[finding.rule_id] || humanize(finding.category)}
-        </Badge>
-        <Badge tone="neutral">Confidence: {humanize(finding.confidence)}</Badge>
+      <div>
+        <h2>Why this matters</h2>
+        <p className="finding-lead">{finding.explanation}</p>
+        <h2>How to fix</h2>
+        <p>{finding.remediation}</p>
       </div>
-
-      <p className="finding-lead">{finding.explanation}</p>
-
-      <figure className="evidence-block">
-        <figcaption>Line {finding.line}</figcaption>
-        <pre className="evidence mono" aria-label="Evidence">
-          {finding.evidence}
-        </pre>
-      </figure>
-
-      <dl className="finding-api">
-        <dt>Matched API</dt>
-        <dd className="mono">{breakAtDots(finding.matched_api)}</dd>
-      </dl>
-
-      <div className="guidance">
-        <Lightbulb size={18} aria-hidden="true" />
-        <div>
-          <p className="guidance-title">How to fix</p>
-          <p className="guidance-text">{finding.remediation}</p>
-        </div>
+      <div>
+        <figure className="evidence-block">
+          <figcaption>Evidence · Line {finding.line}</figcaption>
+          <pre className="evidence mono" aria-label="Evidence">{finding.evidence}</pre>
+        </figure>
+        <dl className="finding-api">
+          <dt>Matched API</dt>
+          <dd className="mono">{breakAtDots(finding.matched_api)}</dd>
+        </dl>
       </div>
     </div>
   );
 }
+
+const STRATEGIES = { S1: 'Scanner hint', S2: 'Template', S3: 'LLM', S4: 'Migration-aware LLM' };
 
 // The finding's file on GitHub, at the scanned commit. A file inside a .zip links to the archive.
 function githubFileUrl(repository, ref, path, line) {
@@ -238,19 +227,13 @@ function FindingDetail() {
     <DashboardLayout width="wide">
       <PageHeader
         breadcrumbs={crumbs}
-        title={
-          <>
-            {detail.file_path}
-            <span className="muted">:{finding.line}</span>
-          </>
-        }
-        mono
+        title={RULE_NAMES[finding.rule_id] || humanize(finding.category) || finding.rule_id}
         meta={
           <>
-            <span>
-              Best result <VerdictBadge verdict={detail.best_verdict} />
-            </span>
-            <span className="mono">{detail.repository}</span>
+            <SeverityBadge severity={finding.severity} />
+            <span className="mono">{finding.rule_id}</span>
+            <span>Confidence: {humanize(finding.confidence)}</span>
+            <span>Best result <VerdictBadge verdict={detail.best_verdict} /></span>
           </>
         }
         actions={
@@ -289,7 +272,9 @@ function FindingDetail() {
       />
 
       <Panel
-        title="What CryptoAudit found"
+        className="finding-overview"
+        title={<span className="mono">{detail.file_path}:{finding.line}</span>}
+        description={detail.repository}
         actions={
           <Button size="sm" variant="ghost" icon={Copy} onClick={copyLocation}>
             Copy location
@@ -299,8 +284,8 @@ function FindingDetail() {
         <FindingSummary finding={finding} />
       </Panel>
 
-      <section aria-labelledby="candidates-heading" className="stack">
-        <SectionHeader id="candidates-heading" title="Repair candidates" description="Each strategy proposes a candidate for the whole file; validation runs on each independently." />
+      <section aria-labelledby="candidates-heading" className="repair-review">
+        <SectionHeader id="candidates-heading" title="Repair candidates" description="Each strategy works on the whole file. Each candidate is validated independently." />
         {detail.runs.length ? (
           <>
             <Tabs
@@ -308,14 +293,14 @@ function FindingDetail() {
               label="Repair strategy"
               value={active}
               onChange={setActive}
-              tabs={detail.runs.map((r) => ({ id: r.strategy_id, label: r.strategy_id, adornment: <VerdictBadge verdict={r.verdict} compact /> }))}
+              tabs={detail.runs.map(({ strategy_id: id, verdict }) => ({
+                id,
+                label: <><strong className="mono">{id}</strong> {STRATEGIES[id]}</>,
+                adornment: <VerdictBadge verdict={verdict} />,
+              }))}
             />
             {run ? (
               <TabPanel idBase={TABS_ID} id={run.strategy_id} className="tab-panel stack">
-                <div className="candidate-head">
-                  <VerdictBadge verdict={run.verdict} />
-                  <span className="muted">{run.explanation.headline}</span>
-                </div>
                 {!run.targets_finding && run.candidate_code ? (
                   <Alert tone="info">This candidate repairs other findings in the file but leaves this one unchanged.</Alert>
                 ) : null}
@@ -334,16 +319,18 @@ function FindingDetail() {
                   findingMarkers={markers}
                 />
 
-                <div className="detail-grid">
-                  <Panel title="Why this verdict" headingLevel={3}>
+                <div className="detail-grid" key={run.strategy_id}>
+                  <Panel title="Why this verdict" headingLevel={3} actions={<VerdictBadge verdict={run.verdict} />}>
                     <ExplanationPanel key={run.candidate_id} scanId={scanId} run={run} aiAvailable={detail.ai_available} />
                   </Panel>
                   <div className="stack">
                     <Panel title="Validation gates" headingLevel={3}>
                       <GateTable gates={run.gates} />
+                      <EvidenceDetails explanation={run.explanation} title="Validation evidence" />
                     </Panel>
                     <Panel title="Scanners vs validation" headingLevel={3}>
                       <ScannerComparison baseline={detail.baseline} scannerResults={run.scanner_results} />
+                      <EvidenceDetails explanation={run.explanation} title="Scanners vs validation" />
                     </Panel>
                   </div>
                 </div>

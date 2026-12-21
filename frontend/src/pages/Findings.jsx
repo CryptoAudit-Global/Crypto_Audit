@@ -5,6 +5,7 @@ import VerdictBadge from '../components/VerdictBadge';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
 import { SeverityBadge } from '../components/ui/Badge';
+import { FindingIssue, FindingLocation } from '../components/FindingCells';
 import DataTable from '../components/ui/DataTable';
 import FilterBar, { SearchBar, Select } from '../components/ui/FilterBar';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States';
@@ -93,23 +94,20 @@ function Findings() {
       sortValue: (row) => SEVERITY_ORDER[row.finding.severity] || 0,
       render: (row) => <SeverityBadge severity={row.finding.severity} />,
     },
+    { key: 'issue', header: 'Issue', className: 'cell-wrap', render: ({ finding }) => <FindingIssue finding={finding} /> },
     {
       key: 'location',
       header: 'Location',
       primary: true,
       sortValue: (row) => `${row.finding.file}:${String(row.finding.line).padStart(6, '0')}`,
-      render: (row) => (
-        <span className="mono location">
-          {row.finding.file}
-          <span className="muted">:{row.finding.line}</span>
-        </span>
-      ),
+      className: 'cell-location',
+      render: ({ finding }) => <FindingLocation finding={finding} />,
     },
     {
       key: 'repository',
       header: 'Repository',
       sortValue: (row) => row.repository.toLowerCase(),
-      className: 'cell-nowrap',
+      className: 'cell-repository',
       render: (row) => <span className="mono small">{row.repository}</span>,
     },
     {
@@ -122,7 +120,6 @@ function Findings() {
         </span>
       ),
     },
-    { key: 'issue', header: 'Issue', className: 'cell-wrap', render: (row) => <span className="clamp-2">{row.finding.explanation}</span> },
     {
       key: 'best',
       header: 'Best result',
@@ -140,7 +137,7 @@ function Findings() {
   return (
     <DashboardLayout>
       <PageHeader
-        title="Findings"
+        title={<span className="findings-title">Findings</span>}
         description="Cryptographic misuse found in the latest completed scan of each of your repositories."
         actions={
           <Button icon={History} to="/reports">
@@ -174,7 +171,7 @@ function Findings() {
       ) : null}
 
       {rows && rows.length ? (
-        <>
+        <div className="findings-report">
           <FilterBar
             summary={
               filtered.length === rows.length
@@ -210,7 +207,7 @@ function Findings() {
             initialSort={{ key: 'severity', direction: 'desc' }}
             empty={<EmptyState compact title="No findings match" description="Try a different search or clear the filters." />}
           />
-        </>
+        </div>
       ) : null}
     </DashboardLayout>
   );
