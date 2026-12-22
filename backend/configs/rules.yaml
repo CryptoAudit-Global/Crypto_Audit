@@ -104,3 +104,102 @@ rules:
       - verification_code
 
     remediation: Use cryptographically secure random number generators such as Python's secrets module (secrets.token_hex, secrets.token_bytes, secrets.choice) or os.urandom().
+
+  - rule_id: CR6
+    name: Hardcoded Cryptographic Keys and Secrets
+    category: MISC
+    severity: HIGH
+    description: Detects hardcoded encryption keys, signing secrets, HMAC keys, JWT secrets, and PEM private-key material embedded in source code.
+    rule_version: 1.0.0
+
+    targeted_apis:
+      - Crypto.Cipher.AES.new
+      - Cryptodome.Cipher.AES.new
+      - cryptography.hazmat.primitives.ciphers.algorithms.AES
+      - cryptography.hazmat.primitives.ciphers.aead.AESGCM
+      - cryptography.hazmat.primitives.ciphers.aead.ChaCha20Poly1305
+      - cryptography.fernet.Fernet
+      - hmac.new
+      - jwt.encode
+      - jwt.decode
+
+    remediation: Load cryptographic keys and signing secrets from environment variables, a secret manager, or a KMS rather than embedding literals in source code.
+
+  - rule_id: CR7
+    name: Insecure TLS/SSL Configuration
+    category: MISC
+    severity: HIGH
+    description: Detects disabled TLS certificate verification, disabled hostname verification, CERT_NONE, unverified SSL contexts, and deprecated SSL/TLS protocol versions.
+    rule_version: 1.0.0
+
+    targeted_apis:
+      - requests.get
+      - requests.post
+      - requests.request
+      - httpx.get
+      - httpx.post
+      - httpx.Client
+      - httpx.AsyncClient
+      - ssl._create_unverified_context
+      - ssl.SSLContext
+      - ssl.wrap_socket
+
+    remediation: Keep TLS certificate and hostname verification enabled (verify=True / ssl.create_default_context()) and restrict protocols to TLS 1.2 or higher.
+
+  - rule_id: CR8
+    name: Weak Asymmetric Cryptography
+    category: MISC
+    severity: HIGH
+    description: Detects insecure RSA/DSA/DH key sizes (< 2048 bits), weak elliptic curves, and insecure RSA PKCS#1 v1.5 encryption padding.
+    rule_version: 1.0.0
+
+    targeted_apis:
+      - cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key
+      - cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key
+      - cryptography.hazmat.primitives.asymmetric.dh.generate_parameters
+      - cryptography.hazmat.primitives.asymmetric.ec.generate_private_key
+      - cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15
+      - Crypto.PublicKey.RSA.generate
+      - Cryptodome.PublicKey.RSA.generate
+      - Crypto.Cipher.PKCS1_v1_5.new
+      - Cryptodome.Cipher.PKCS1_v1_5.new
+
+    remediation: Use at least 2048-bit RSA/DSA/DH keys (or modern curves such as P-256/Ed25519/X25519) and OAEP padding for RSA encryption.
+
+  - rule_id: CR9
+    name: Weak Symmetric Ciphers
+    category: MISC
+    severity: HIGH
+    description: Detects deprecated or weak symmetric cipher algorithms such as DES, TripleDES, Blowfish, ARC4/RC4, CAST/CAST5, RC2, IDEA, and SEED.
+    rule_version: 1.0.0
+
+    targeted_apis:
+      - cryptography.hazmat.primitives.ciphers.algorithms.TripleDES
+      - cryptography.hazmat.primitives.ciphers.algorithms.Blowfish
+      - cryptography.hazmat.primitives.ciphers.algorithms.ARC4
+      - cryptography.hazmat.primitives.ciphers.algorithms.CAST5
+      - cryptography.hazmat.primitives.ciphers.algorithms.IDEA
+      - cryptography.hazmat.primitives.ciphers.algorithms.SEED
+      - Crypto.Cipher.DES.new
+      - Cryptodome.Cipher.DES.new
+      - Crypto.Cipher.DES3.new
+      - Cryptodome.Cipher.DES3.new
+      - Crypto.Cipher.Blowfish.new
+      - Cryptodome.Cipher.Blowfish.new
+      - Crypto.Cipher.ARC4.new
+      - Cryptodome.Cipher.ARC4.new
+      - Crypto.Cipher.ARC2.new
+      - Cryptodome.Cipher.ARC2.new
+      - Crypto.Cipher.CAST.new
+      - Cryptodome.Cipher.CAST.new
+
+    remediation: Replace deprecated symmetric ciphers with AES-GCM or ChaCha20-Poly1305.
+
+  - rule_id: CR10
+    name: Non-Constant-Time Secret Comparison
+    category: MISC
+    severity: MEDIUM
+    description: Detects ordinary equality/inequality comparisons (==, !=) on authentication tokens, API keys, secrets, signatures, and cryptographic digests.
+    rule_version: 1.0.0
+
+    remediation: Use hmac.compare_digest() for constant-time comparison of secrets, tokens, signatures, and cryptographic digests.
