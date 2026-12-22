@@ -15,7 +15,9 @@ MULTI_FIXTURE = Path("tests/fixtures/multi_rule/vulnerable.py").resolve()
 def test_engine_loads_all_rules_from_foreign_working_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     engine = AnalyzerEngine()
-    assert sorted(rule.rule_id for rule in engine.rules) == ["CR1", "CR2", "CR3", "CR4", "CR5"]
+    assert sorted(rule.rule_id for rule in engine.rules) == [
+        "CR1", "CR10", "CR2", "CR3", "CR4", "CR5", "CR6", "CR7", "CR8", "CR9"
+    ]
 
     result = engine.analyze_file(MULTI_FIXTURE)
     assert {"CR1", "CR2", "CR3", "CR4", "CR5"}.issubset({f.rule_id for f in result.findings})

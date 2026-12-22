@@ -13,6 +13,11 @@ from cryptoaudit.rules.cr2_unsafe_cipher import CR2Rule
 from cryptoaudit.rules.cr3_iv_nonce import CR3Rule
 from cryptoaudit.rules.cr4_kdf import CR4Rule
 from cryptoaudit.rules.cr5_insecure_random import CR5Rule
+from cryptoaudit.rules.cr6_hardcoded_key import CR6Rule
+from cryptoaudit.rules.cr7_insecure_tls import CR7Rule
+from cryptoaudit.rules.cr8_weak_asymmetric import CR8Rule
+from cryptoaudit.rules.cr9_weak_cipher import CR9Rule
+from cryptoaudit.rules.cr10_timing_comparison import CR10Rule
 from cryptoaudit.utils.errors import CryptoAuditError, ErrorCode
 
 RULE_CLASS_MAP: Dict[str, Type[BaseRule]] = {
@@ -21,6 +26,11 @@ RULE_CLASS_MAP: Dict[str, Type[BaseRule]] = {
     "CR3": CR3Rule,
     "CR4": CR4Rule,
     "CR5": CR5Rule,
+    "CR6": CR6Rule,
+    "CR7": CR7Rule,
+    "CR8": CR8Rule,
+    "CR9": CR9Rule,
+    "CR10": CR10Rule,
 }
 
 # Repository-level rules file (src/cryptoaudit/rules/registry.py -> repo root).
